@@ -1,0 +1,9 @@
+# Only the sources are sent to the builder.
+**/target
+**/node_modules
+frontend/dist
+library
+.git
+.github
+*.md
+.DS_Store

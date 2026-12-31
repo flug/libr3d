@@ -1,0 +1,18 @@
+# Example deployment: run `docker compose up -d`.
+services:
+  libr3d:
+    image: ghcr.io/flug/libr3d:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      # Project folders, note.md files and the index (in library/.libr3d).
+      - ./library:/library
+    # The image runs as uid 65532. With a bind mount, run as the owner of the
+    # folder instead (see `id -u` and `id -g`).
+    user: "1000:1000"
+    environment:
+      # Required by MCP clients in an Authorization: Bearer header.
+      LIBR3D_MCP_TOKEN: change-me
+      # Host names used to reach the server (protects /mcp from DNS rebinding).
+      # LIBR3D_ALLOWED_HOSTS: libr3d.example.com,nas.local

@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["backend"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Mesh parsing and thumbnail rendering are slow without optimizations.
+[profile.dev.package."*"]
+opt-level = 2

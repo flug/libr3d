@@ -1,0 +1,18 @@
+# Rust
+/target
+
+# Frontend (see also frontend/.gitignore)
+node_modules
+/frontend/dist
+
+# Local libraries and data
+/library
+.libr3d
+.trash
+
+# Editors and OS
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+*.swp
