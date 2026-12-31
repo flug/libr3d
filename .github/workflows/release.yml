@@ -1,0 +1,179 @@
+# Builds the libr3d binary for Linux, macOS and Windows and, for a tag such
+# as v1.2.3, publishes them in a GitHub release. The Docker workflow
+# publishes the images of the same tag. Run it by hand to check the builds
+# without publishing anything.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frontend:
+    name: Web interface
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' backend/Cargo.toml | head -n 1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version of backend/Cargo.toml"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Static binaries: they run on any Linux distribution.
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+            runs: true
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            runs: true
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            runs: true
+          - target: x86_64-apple-darwin
+            runner: macos-15
+            runs: false
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+            runs: true
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install musl
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          target="${{ matrix.target }}"
+          echo "CC_${target//-/_}=musl-gcc" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Run
+        if: matrix.runs
+        shell: bash
+        run: |
+          "target/${{ matrix.target }}/release/libr3d" --version
+          "target/${{ matrix.target }}/release/libr3d" --library "$RUNNER_TEMP/library" scan
+
+      - name: Package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then version="$GITHUB_REF_NAME"; else version="${GITHUB_SHA::7}"; fi
+          name="libr3d-$version-$TARGET"
+          mkdir -p "dist/$name"
+          cp README.md LICENSE "dist/$name/"
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "target/$TARGET/release/libr3d.exe" "dist/$name/"
+            (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+          else
+            cp "target/$TARGET/release/libr3d" "dist/$name/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+          fi
+          rm -rf "dist/$name"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libr3d-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: libr3d-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS.txt
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
+          cat > notes.md <<EOF
+          **Docker** (linux/amd64, linux/arm64): \`docker pull $image\`
+
+          **Binaries**: the web interface is built in, run \`libr3d --library <folder> serve\`.
+
+          | System | Archive |
+          | --- | --- |
+          | Linux x86_64 (static) | \`libr3d-$TAG-x86_64-unknown-linux-musl.tar.gz\` |
+          | Linux arm64 (static) | \`libr3d-$TAG-aarch64-unknown-linux-musl.tar.gz\` |
+          | macOS Apple silicon | \`libr3d-$TAG-aarch64-apple-darwin.tar.gz\` |
+          | macOS Intel | \`libr3d-$TAG-x86_64-apple-darwin.tar.gz\` |
+          | Windows x86_64 | \`libr3d-$TAG-x86_64-pc-windows-msvc.zip\` |
+
+          The binaries are not signed: on macOS, run \`xattr -d com.apple.quarantine libr3d\` once.
+          EOF
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "libr3d $TAG" --notes-file notes.md --generate-notes "${prerelease[@]}"

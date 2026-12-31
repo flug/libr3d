@@ -15,7 +15,7 @@ services:
       # Required by MCP clients in an Authorization: Bearer header.
       LIBR3D_MCP_TOKEN: change-me
       # Host names used to reach the server (protects /mcp from DNS rebinding).
-      # LIBR3D_ALLOWED_HOSTS: libr3d.example.com,nas.local
+      # LIBR3D_ALLOWED_HOSTS: libr3d.example.com,libr3d.example.net
       # Run as another user than the owner of the folder.
       # PUID: "1000"
       # PGID: "1000"

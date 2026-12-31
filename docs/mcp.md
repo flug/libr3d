@@ -47,7 +47,7 @@ stderr). It can run next to `libr3d serve` on the same library.
 - **Host check.** To block [DNS rebinding][rebinding] attacks from web pages,
   `/mcp` only accepts requests whose `Host` header is `localhost`, `127.0.0.1`
   or `::1`. List the names you use to reach the server in
-  `LIBR3D_ALLOWED_HOSTS` (`libr3d.example.com,nas.local`), or `*` to accept
+  `LIBR3D_ALLOWED_HOSTS` (`libr3d.example.com,libr3d.example.net`), or `*` to accept
   any name. The Docker image sets `*` because the host name of a container is
   not known in advance: protect it with a token.
 - The tools can only reach files inside project folders: paths with `..`,

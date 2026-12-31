@@ -264,6 +264,6 @@ async fn token_and_host_checks() {
         allowed_hosts: vec!["*".into()],
     })
     .await;
-    let response = rpc(&open, "initialize", params, None, "nas.local:8080").await;
+    let response = rpc(&open, "initialize", params, None, "libr3d.example.net:8080").await;
     assert_eq!(response.status, StatusCode::OK);
 }

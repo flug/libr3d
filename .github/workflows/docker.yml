@@ -29,6 +29,11 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
+  # Build records and provenance attestations embed the GitHub event payload
+  # (commit authors, pusher and owner e-mail addresses): keep them out of the
+  # published images and of the workflow artifacts.
+  DOCKER_BUILD_SUMMARY: false
+  DOCKER_BUILD_RECORD_UPLOAD: false
 
 jobs:
   build:
@@ -80,6 +85,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
           cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
@@ -91,6 +97,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           load: true
           tags: libr3d:test
+          provenance: false
           cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
 
       - name: Smoke test

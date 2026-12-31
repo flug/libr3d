@@ -92,6 +92,14 @@ To add a language, create its JSON file and register it in
 
 ## Releases
 
-Push a tag such as `v0.2.0`: the Docker workflow publishes
-`ghcr.io/flug/libr3d:0.2.0` and `:0.2` for amd64 and arm64. Every push to
-`trunk` updates `:latest`.
+1. Set the new version in `backend/Cargo.toml` and `frontend/package.json`,
+   then run `cargo check` to update `Cargo.lock`.
+2. Commit, then push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The Release workflow checks that the tag matches the version, builds the
+binaries and publishes them in a GitHub release with their checksums. The
+Docker workflow publishes `ghcr.io/flug/libr3d:0.2.0` and `:0.2` for amd64 and
+arm64. Every push to `trunk` updates `:latest`.
+
+Run the Release workflow by hand (Actions tab) to check the builds without
+publishing anything.

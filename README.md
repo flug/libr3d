@@ -62,6 +62,20 @@ Docker belongs to root, and libr3d then stays root.
 
 A [`compose.yaml`](compose.yaml) example is included.
 
+### Binary
+
+Each [release](https://github.com/flug/libr3d/releases) has a single binary,
+with the web interface built in, for Linux (static, x86_64 and arm64), macOS
+and Windows:
+
+```sh
+tar xzf libr3d-v*-x86_64-unknown-linux-musl.tar.gz
+./libr3d-v*/libr3d --library ~/3d-library serve
+```
+
+The binaries are not signed: on macOS, run `xattr -d com.apple.quarantine
+libr3d` once.
+
 ### From source
 
 Requirements: Rust 1.94 or later and Node.js 22.12 or later.
