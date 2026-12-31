@@ -1191,6 +1191,7 @@ dependencies = [
  "futures-util",
  "http-body-util",
  "image",
+ "libc",
  "mime_guess",
  "quick-xml",
  "rmcp",

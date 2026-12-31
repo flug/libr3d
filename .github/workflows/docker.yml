@@ -96,40 +96,61 @@ jobs:
       - name: Smoke test
         run: |
           set -eu
-          wait_ready() {
-            for _ in $(seq 30); do
-              if curl -fsS "http://127.0.0.1:$1/api/info" > /dev/null; then return 0; fi
-              sleep 1
-            done
-            docker logs "$2"
-            return 1
+          T="$RUNNER_TEMP"
+          expect_owner() {
+            actual="$(sudo stat -c '%u:%g' "$1")"
+            if [ "$actual" != "$2" ]; then echo "$1 belongs to $actual, expected $2"; exit 1; fi
           }
 
-          echo "::group::Named volume, default user"
-          docker run -d --name volume -p 8081:8080 -v libr3d-test:/library libr3d:test
-          wait_ready 8081 volume
+          echo "::group::Server on a named volume: runs as 65532"
+          docker run -d --name server -p 8081:8080 -v libr3d-test:/library libr3d:test
+          ready=false
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:8081/api/info; then ready=true; break; fi
+            sleep 1
+          done
+          docker logs server
+          docker rm -f server
+          $ready
+          expect_owner /var/lib/docker/volumes/libr3d-test/_data/.libr3d 65532:65532
           echo "::endgroup::"
 
-          echo "::group::Bind mount owned by the user of the container"
-          mkdir -p "$RUNNER_TEMP/library"
-          docker run -d --name bind -p 8082:8080 --user "$(id -u):$(id -g)" \
-            -v "$RUNNER_TEMP/library:/library" libr3d:test
-          wait_ready 8082 bind
-          test -f "$RUNNER_TEMP/library/.libr3d/libr3d.db"
+          echo "::group::Folder of another user (99:100): runs as its owner"
+          sudo install -d -o 99 -g 100 "$T/other"
+          docker run --rm -v "$T/other:/library" libr3d:test scan
+          expect_owner "$T/other/.libr3d" 99:100
           echo "::endgroup::"
 
-          echo "::group::Bind mount the container cannot write to"
-          sudo mkdir -p "$RUNNER_TEMP/root-owned"
+          echo "::group::PUID and PGID"
+          sudo install -d -m 777 "$T/shared"
+          docker run --rm -e PUID=4242 -e PGID=4243 -v "$T/shared:/library" libr3d:test scan
+          expect_owner "$T/shared/.libr3d" 4242:4243
+          echo "::endgroup::"
+
+          echo "::group::--user"
+          mkdir -p "$T/mine"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$T/mine:/library" libr3d:test scan
+          expect_owner "$T/mine/.libr3d" "$(id -u):$(id -g)"
+          echo "::endgroup::"
+
+          echo "::group::Folder of root: stays root and says so"
+          sudo install -d "$T/root-owned"
+          docker run --rm -v "$T/root-owned:/library" libr3d:test scan 2> "$T/root.txt"
+          cat "$T/root.txt"
+          grep -q "running as root" "$T/root.txt"
+          expect_owner "$T/root-owned/.libr3d" 0:0
+          echo "::endgroup::"
+
+          echo "::group::Folder the user cannot write to: explains why"
+          sudo install -d "$T/read-only"
           if docker run --rm --user "$(id -u):$(id -g)" \
-            -v "$RUNNER_TEMP/root-owned:/library" libr3d:test scan 2> "$RUNNER_TEMP/error.txt"; then
+            -v "$T/read-only:/library" libr3d:test scan 2> "$T/error.txt"; then
             echo "expected a permission error"
             exit 1
           fi
-          cat "$RUNNER_TEMP/error.txt"
-          grep -q "/library belongs to uid 0, gid 0 and libr3d runs as uid $(id -u)" "$RUNNER_TEMP/error.txt"
+          cat "$T/error.txt"
+          grep -q "/library belongs to uid 0, gid 0 and libr3d runs as uid $(id -u)" "$T/error.txt"
           echo "::endgroup::"
-
-          docker rm -f volume bind
 
       - name: Export digest
         if: env.PUSH == 'true'

@@ -8,6 +8,7 @@ pub mod error;
 pub mod library;
 pub mod mcp;
 pub mod mesh;
+pub mod privileges;
 pub mod search;
 pub mod server;
 pub mod text;

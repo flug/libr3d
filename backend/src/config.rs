@@ -131,7 +131,7 @@ fn permission_hint(path: &Path) -> String {
     }
     hint.push_str(
         "\nMake the folder writable by this user (chown), or run libr3d as its owner \
-         (Docker: --user, Compose: user:).",
+         (Docker: PUID and PGID, or --user).",
     );
     hint
 }

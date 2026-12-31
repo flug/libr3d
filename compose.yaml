@@ -1,4 +1,5 @@
-# Example deployment: run `docker compose up -d`, then open http://localhost:8080.
+# Example deployment: run `mkdir -p library && docker compose up -d`, then
+# open http://localhost:8080.
 services:
   libr3d:
     image: ghcr.io/flug/libr3d:latest
@@ -6,19 +7,15 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # Project folders, note.md files and the index (in /library/.libr3d).
-      - library:/library
-      # To keep the projects in a folder of the host instead: create it first
-      # (`mkdir -p library`, or Docker creates it owned by root), use the next
-      # line instead of the one above, and uncomment `user:` with the owner of
-      # the folder (`id -u` and `id -g`).
-      # - ./library:/library
-    # user: "1000:1000"
+      # Project folders, note.md files and the index (in library/.libr3d).
+      # libr3d runs as the owner of this folder: create it before the first
+      # start, or Docker creates it owned by root.
+      - ./library:/library
     environment:
       # Required by MCP clients in an Authorization: Bearer header.
       LIBR3D_MCP_TOKEN: change-me
       # Host names used to reach the server (protects /mcp from DNS rebinding).
       # LIBR3D_ALLOWED_HOSTS: libr3d.example.com,nas.local
-
-volumes:
-  library:
+      # Run as another user than the owner of the folder.
+      # PUID: "1000"
+      # PGID: "1000"

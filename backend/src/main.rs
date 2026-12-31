@@ -5,6 +5,7 @@ use clap::{Args, Parser, Subcommand};
 use rmcp::ServiceExt;
 use tracing_subscriber::EnvFilter;
 
+use libr3d::privileges::{self, Outcome};
 use libr3d::{Config, Library, mcp::Libr3dMcp, server};
 
 /// A self-hosted library for 3D printing projects, with an MCP server.
@@ -58,8 +59,7 @@ struct ServeArgs {
     no_scan: bool,
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
     // Logs go to stderr: stdout carries the MCP protocol in stdio mode.
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -70,6 +70,24 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
+    // Before the runtime starts its threads: every thread must change user.
+    match privileges::leave_root(&cli.library)? {
+        Outcome::NotRoot => {}
+        Outcome::Switched(ids) => {
+            tracing::info!(uid = ids.uid, gid = ids.gid, "dropped root privileges");
+        }
+        Outcome::StaysRoot => tracing::warn!(
+            "running as root because the library folder belongs to root; \
+             give it to another user or set PUID and PGID"
+        ),
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run(cli))
+}
+
+async fn run(cli: Cli) -> anyhow::Result<()> {
     let config = Config::new(&cli.library, cli.data_dir.clone())
         .with_max_upload_bytes(cli.max_upload_mb.saturating_mul(1024 * 1024));
     let library = Library::open(config).await?;

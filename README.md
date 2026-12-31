@@ -47,15 +47,18 @@ docker run -d --name libr3d -p 8080:8080 \
 ```
 
 Open <http://localhost:8080>. To keep the projects in a folder of the host,
-mount it instead of the volume and run the container as the owner of the
-folder (the image uses uid 65532 by default). Create the folder first:
-otherwise Docker creates it owned by root and libr3d cannot write to it.
+mount it instead of the volume:
 
 ```sh
 mkdir -p library
-docker run -d -p 8080:8080 --user "$(id -u):$(id -g)" \
-  -v "$PWD/library:/library" ghcr.io/flug/libr3d:latest
+docker run -d -p 8080:8080 -v "$PWD/library:/library" ghcr.io/flug/libr3d:latest
 ```
+
+The container starts as root and libr3d switches at once to the owner of the
+mounted folder (uid 65532 for a new volume), so the files it creates belong to
+that user. Set `PUID` and `PGID` to run as another user, or use `--user` to
+skip the switch. Create the folder before the first start: a folder created by
+Docker belongs to root, and libr3d then stays root.
 
 A [`compose.yaml`](compose.yaml) example is included.
 
@@ -126,6 +129,7 @@ Every option can be given on the command line or as an environment variable.
 | `serve --mcp-token` | `LIBR3D_MCP_TOKEN`      | none             | Bearer token required on `/mcp`                                 |
 | `serve --allowed-hosts` | `LIBR3D_ALLOWED_HOSTS` | loopback only | Host names accepted on `/mcp` (comma separated, `*` for any) |
 | `serve --no-scan`   | `LIBR3D_NO_SCAN`        | `false`          | Skip the library scan at startup                                |
+|                     | `PUID`, `PGID`          | owner of the library | User and group to switch to when started as root            |
 | —                   | `RUST_LOG`              | `info`           | Log filter, e.g. `libr3d=debug`                                 |
 
 Commands: `libr3d serve` (web interface, REST API and MCP over HTTP),
