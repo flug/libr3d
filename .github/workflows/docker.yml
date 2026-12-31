@@ -84,6 +84,53 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
 
+      - name: Load the image for testing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: libr3d:test
+          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
+
+      - name: Smoke test
+        run: |
+          set -eu
+          wait_ready() {
+            for _ in $(seq 30); do
+              if curl -fsS "http://127.0.0.1:$1/api/info" > /dev/null; then return 0; fi
+              sleep 1
+            done
+            docker logs "$2"
+            return 1
+          }
+
+          echo "::group::Named volume, default user"
+          docker run -d --name volume -p 8081:8080 -v libr3d-test:/library libr3d:test
+          wait_ready 8081 volume
+          echo "::endgroup::"
+
+          echo "::group::Bind mount owned by the user of the container"
+          mkdir -p "$RUNNER_TEMP/library"
+          docker run -d --name bind -p 8082:8080 --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/library:/library" libr3d:test
+          wait_ready 8082 bind
+          test -f "$RUNNER_TEMP/library/.libr3d/libr3d.db"
+          echo "::endgroup::"
+
+          echo "::group::Bind mount the container cannot write to"
+          sudo mkdir -p "$RUNNER_TEMP/root-owned"
+          if docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/root-owned:/library" libr3d:test scan 2> "$RUNNER_TEMP/error.txt"; then
+            echo "expected a permission error"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/error.txt"
+          grep -q "/library belongs to uid 0, gid 0 and libr3d runs as uid $(id -u)" "$RUNNER_TEMP/error.txt"
+          echo "::endgroup::"
+
+          docker rm -f volume bind
+
       - name: Export digest
         if: env.PUSH == 'true'
         env:

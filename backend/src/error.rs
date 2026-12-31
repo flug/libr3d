@@ -17,12 +17,14 @@ pub enum Error {
     UnsupportedFileType(String),
     #[error("file is too large (limit is {limit} bytes)")]
     PayloadTooLarge { limit: u64 },
+    // The wrapped errors are shown in the message and not exposed as a
+    // source, so that error reports do not print them twice.
     #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
+    Io(std::io::Error),
     #[error("database error: {0}")]
-    Database(#[from] sqlx::Error),
+    Database(sqlx::Error),
     #[error("migration error: {0}")]
-    Migration(#[from] sqlx::migrate::MigrateError),
+    Migration(sqlx::migrate::MigrateError),
     #[error("{0}")]
     Internal(String),
 }
@@ -61,6 +63,24 @@ impl Error {
 
     pub fn is_internal(&self) -> bool {
         self.status() == StatusCode::INTERNAL_SERVER_ERROR
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(err: sqlx::Error) -> Self {
+        Self::Database(err)
+    }
+}
+
+impl From<sqlx::migrate::MigrateError> for Error {
+    fn from(err: sqlx::migrate::MigrateError) -> Self {
+        Self::Migration(err)
     }
 }
 

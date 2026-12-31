@@ -48,9 +48,11 @@ docker run -d --name libr3d -p 8080:8080 \
 
 Open <http://localhost:8080>. To keep the projects in a folder of the host,
 mount it instead of the volume and run the container as the owner of the
-folder (the image uses uid 65532 by default):
+folder (the image uses uid 65532 by default). Create the folder first:
+otherwise Docker creates it owned by root and libr3d cannot write to it.
 
 ```sh
+mkdir -p library
 docker run -d -p 8080:8080 --user "$(id -u):$(id -g)" \
   -v "$PWD/library:/library" ghcr.io/flug/libr3d:latest
 ```
