@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Web interface (the same files for every platform) ----------------------
-FROM --platform=$BUILDPLATFORM node:24-trixie-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
